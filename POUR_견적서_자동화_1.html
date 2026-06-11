@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POUR 견적서 자동화</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root {
+  --navy: #1a2e4a;
+  --blue: #2563a8;
+  --blue-light: #e8f0fb;
+  --blue-mid: #b8d0f0;
+  --accent: #e07b2a;
+  --accent-light: #fff4ea;
+  --gray-0: #f8f9fb;
+  --gray-1: #f0f2f6;
+  --gray-2: #dde2ec;
+  --gray-3: #9aa5bb;
+  --gray-4: #5a6478;
+  --text: #1c2333;
+  --border: #d0d8e8;
+  --success: #1e7e4a;
+  --success-bg: #e8f7ee;
+  --danger: #c0392b;
+  --danger-bg: #fdf0ee;
+  --radius: 10px;
+  --shadow: 0 2px 12px rgba(30,50,90,0.09);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; background: var(--gray-0); color: var(--text); min-height: 100vh; }
+
+/* ── 헤더 ── */
+.header {
+  background: var(--navy);
+  padding: 0 32px;
+  height: 56px;
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+}
+.header-logo { display: flex; align-items: center; gap: 12px; }
+.header-logo .pour-badge {
+  background: var(--accent); color: #fff;
+  font-size: 12px; font-weight: 700; letter-spacing: 1.5px;
+  padding: 3px 9px; border-radius: 4px;
+}
+.header-logo span { color: #fff; font-size: 14px; font-weight: 500; opacity: 0.85; }
+.header-right { color: rgba(255,255,255,0.45); font-size: 12px; }
+
+/* ── 레이아웃 ── */
+.layout { display: grid; grid-template-columns: 420px 1fr; gap: 0; min-height: calc(100vh - 56px); }
+
+/* ── 왼쪽 입력 패널 ── */
+.input-panel {
+  background: #fff;
+  border-right: 1px solid var(--border);
+  padding: 28px 24px;
+  overflow-y: auto;
+  max-height: calc(100vh - 56px);
+}
+.panel-title { font-size: 13px; font-weight: 700; color: var(--gray-3); letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.panel-title::after { content: ''; flex: 1; height: 1px; background: var(--gray-2); }
+
+/* 검색창 */
+.search-box { position: relative; margin-bottom: 10px; }
+.search-box input {
+  width: 100%; padding: 11px 42px 11px 14px;
+  border: 1.5px solid var(--border); border-radius: var(--radius);
+  font-size: 14px; background: var(--gray-0);
+  transition: border-color .15s, box-shadow .15s;
+  outline: none;
+}
+.search-box input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,168,0.12); background: #fff; }
+.search-icon { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); color: var(--gray-3); font-size: 17px; pointer-events: none; }
+.search-btn {
+  width: 100%; padding: 10px;
+  background: var(--blue); color: #fff;
+  border: none; border-radius: var(--radius);
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background .15s, transform .1s;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  margin-bottom: 6px;
+}
+.search-btn:hover { background: #1d4f8a; }
+.search-btn:active { transform: scale(0.98); }
+.search-btn.loading { opacity: 0.7; pointer-events: none; }
+
+.search-tip { font-size: 11px; color: var(--gray-3); text-align: center; margin-bottom: 18px; }
+
+/* 구분선 */
+.or-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0; }
+.or-divider span { font-size: 11px; color: var(--gray-3); white-space: nowrap; }
+.or-divider::before, .or-divider::after { content: ''; flex: 1; height: 1px; background: var(--gray-2); }
+
+/* 입력 필드 */
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 11px; font-weight: 600; color: var(--gray-4); margin-bottom: 5px; letter-spacing: 0.3px; }
+.field input, .field select {
+  width: 100%; padding: 9px 12px;
+  border: 1.5px solid var(--border); border-radius: 8px;
+  font-size: 13px; background: var(--gray-0); color: var(--text);
+  outline: none; transition: border-color .15s, box-shadow .15s;
+}
+.field input:focus, .field select:focus {
+  border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,168,0.1); background: #fff;
+}
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+/* 아파트 타입 행 */
+.apt-types { margin-bottom: 14px; }
+.type-header {
+  display: grid; grid-template-columns: 28px 1fr 1fr 1fr 28px;
+  gap: 6px; align-items: center;
+  font-size: 10px; font-weight: 700; color: var(--gray-3); letter-spacing: 0.3px;
+  padding: 0 2px; margin-bottom: 5px;
+}
+.type-row {
+  display: grid; grid-template-columns: 28px 1fr 1fr 1fr 28px;
+  gap: 6px; align-items: center; margin-bottom: 5px;
+}
+.type-row input {
+  width: 100%; padding: 7px 9px;
+  border: 1.5px solid var(--border); border-radius: 7px;
+  font-size: 12px; text-align: right; background: var(--gray-0);
+  outline: none; transition: border-color .15s;
+}
+.type-row input:focus { border-color: var(--blue); background: #fff; }
+.type-num { font-size: 11px; color: var(--gray-3); text-align: center; font-weight: 600; }
+.del-btn {
+  width: 24px; height: 24px; border-radius: 6px;
+  background: none; border: 1px solid var(--gray-2);
+  color: var(--gray-3); cursor: pointer; font-size: 14px;
+  display: flex; align-items: center; justify-content: center;
+  transition: all .15s;
+}
+.del-btn:hover { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.add-type-btn {
+  width: 100%; padding: 7px; font-size: 12px;
+  border: 1.5px dashed var(--blue-mid); border-radius: 8px;
+  background: var(--blue-light); color: var(--blue);
+  cursor: pointer; font-weight: 600; transition: all .15s;
+}
+.add-type-btn:hover { background: #d0e4f8; }
+
+/* 요약 카드 */
+.summary-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+.scard {
+  background: var(--gray-0); border: 1px solid var(--gray-2);
+  border-radius: var(--radius); padding: 10px 12px;
+}
+.scard .slbl { font-size: 10px; color: var(--gray-3); font-weight: 600; margin-bottom: 3px; }
+.scard .sval { font-size: 15px; font-weight: 700; color: var(--navy); }
+.scard.highlight { background: var(--blue-light); border-color: var(--blue-mid); }
+.scard.highlight .sval { color: var(--blue); }
+
+/* 다운로드 버튼 */
+.dl-section { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.dl-btn {
+  width: 100%; padding: 12px 16px;
+  border-radius: var(--radius); font-size: 14px; font-weight: 700;
+  cursor: pointer; border: none;
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  transition: all .15s;
+}
+.dl-btn.xlsx { background: var(--success-bg); color: var(--success); border: 1.5px solid #a8dfc0; }
+.dl-btn.xlsx:hover { background: #d0f0de; }
+.dl-btn.pdf { background: var(--danger-bg); color: var(--danger); border: 1.5px solid #f0b8b0; }
+.dl-btn.pdf:hover { background: #fae0dc; }
+.dl-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+/* ── 오른쪽 미리보기 ── */
+.preview-panel {
+  padding: 24px 28px;
+  overflow-y: auto;
+  max-height: calc(100vh - 56px);
+  background: var(--gray-0);
+}
+.preview-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.preview-title { font-size: 15px; font-weight: 700; color: var(--navy); }
+.preview-badge { font-size: 11px; background: var(--accent-light); color: var(--accent); padding: 3px 9px; border-radius: 20px; font-weight: 600; border: 1px solid #f0c898; }
+
+/* 견적서 미리보기 카드 */
+.quote-preview {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.qp-header {
+  background: var(--navy);
+  padding: 20px 24px 16px;
+  position: relative;
+}
+.qp-header-accent { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, var(--accent) 0%, #f0a050 100%); }
+.qp-title { font-size: 22px; font-weight: 800; color: #fff; letter-spacing: 3px; margin-bottom: 4px; }
+.qp-subtitle { font-size: 11px; color: rgba(255,255,255,0.5); letter-spacing: 1px; }
+.qp-company { text-align: right; color: rgba(255,255,255,0.7); font-size: 12px; margin-top: 10px; }
+
+.qp-body { padding: 20px 24px; }
+
+.qp-info { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+.qp-info-item { }
+.qp-info-label { font-size: 10px; font-weight: 700; color: var(--gray-3); letter-spacing: 0.5px; margin-bottom: 3px; }
+.qp-info-value { font-size: 13px; font-weight: 600; color: var(--text); }
+
+/* 테이블 */
+.qt { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px; }
+.qt th { background: var(--navy); color: #fff; padding: 8px 10px; text-align: center; font-weight: 600; font-size: 11px; }
+.qt td { padding: 7px 10px; border-bottom: 1px solid var(--gray-1); }
+.qt tr:hover td { background: var(--gray-0); }
+.qt .num { text-align: right; font-variant-numeric: tabular-nums; }
+.qt .sub { background: var(--blue-light); font-weight: 700; }
+.qt .total { background: var(--navy); color: #fff; font-weight: 800; font-size: 13px; }
+.qt .total td { color: #fff; border-bottom: none; }
+
+/* 원가 그리드 */
+.cost-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.cost-item { background: var(--gray-0); border-radius: 8px; padding: 10px 12px; border: 1px solid var(--gray-2); }
+.cost-item .clbl { font-size: 10px; color: var(--gray-3); font-weight: 600; }
+.cost-item .cval { font-size: 13px; font-weight: 700; color: var(--navy); margin-top: 2px; }
+.cost-item.grand { background: var(--navy); grid-column: span 2; border-color: var(--navy); }
+.cost-item.grand .clbl { color: rgba(255,255,255,0.6); }
+.cost-item.grand .cval { color: #fff; font-size: 18px; }
+
+/* 토스트 */
+.toast {
+  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(80px);
+  background: var(--navy); color: #fff; padding: 12px 22px;
+  border-radius: 24px; font-size: 13px; font-weight: 500;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 999;
+  transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+  white-space: nowrap;
+}
+.toast.show { transform: translateX(-50%) translateY(0); }
+
+/* 로딩 스피너 */
+.spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; border-radius: 50%; animation: spin .6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* AI 검색 결과 뱃지 */
+.ai-result {
+  background: var(--success-bg); border: 1px solid #a8dfc0;
+  border-radius: 8px; padding: 10px 14px; margin-bottom: 12px;
+  font-size: 12px; color: var(--success);
+  display: none;
+}
+.ai-result.show { display: block; }
+.ai-result strong { font-weight: 700; }
+
+/* 에러 */
+.err-msg { background: var(--danger-bg); border: 1px solid #f0b8b0; border-radius: 8px; padding: 8px 12px; font-size: 12px; color: var(--danger); margin-bottom: 10px; display: none; }
+.err-msg.show { display: block; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .input-panel { max-height: none; border-right: none; border-bottom: 1px solid var(--border); }
+  .preview-panel { max-height: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-logo">
+    <span class="pour-badge">POUR</span>
+    <span>외벽공사 견적서 자동화</span>
+  </div>
+  <div class="header-right">주식회사 넷폼알앤디</div>
+</header>
+
+<div class="layout">
+
+  <!-- ── 왼쪽 입력 패널 ── -->
+  <div class="input-panel">
+
+    <div class="panel-title">아파트 검색</div>
+    <div class="search-box">
+      <input type="text" id="apt-search" placeholder="아파트명 입력 (예: 갈곶피오레)" />
+      <span class="search-icon">🔍</span>
+    </div>
+    <button class="search-btn" id="search-btn" onclick="searchApt()">
+      <span id="search-btn-content">AI로 평형·세대수 자동 검색</span>
+    </button>
+    <div class="search-tip">아파트명만 입력하면 평형·면적·세대수를 자동으로 채워드립니다</div>
+    <div class="ai-result" id="ai-result"></div>
+    <div class="err-msg" id="err-msg"></div>
+
+    <div class="or-divider"><span>또는 직접 입력</span></div>
+
+    <div class="panel-title">기본 정보</div>
+    <div class="field">
+      <label>발주처 (아파트명)</label>
+      <input type="text" id="client" placeholder="예) 갈곶피오레 아파트" />
+    </div>
+    <div class="field">
+      <label>공사명</label>
+      <input type="text" id="proj" value="외벽 균열보수 및 재도장공사" />
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>견적일자</label>
+        <input type="date" id="quote-date" />
+      </div>
+      <div class="field">
+        <label>코킹 LINE 수</label>
+        <input type="number" id="caulk-line" value="4" min="0" />
+      </div>
+    </div>
+
+    <div class="panel-title" style="margin-top:8px">평형별 관리면적</div>
+    <div class="apt-types">
+      <div class="type-header">
+        <span></span>
+        <span style="text-align:center">관리평형(평)</span>
+        <span style="text-align:center">관리면적(㎡)</span>
+        <span style="text-align:center">세대수</span>
+        <span></span>
+      </div>
+      <div id="type-rows"></div>
+    </div>
+    <button class="add-type-btn" onclick="addTypeRow()">+ 평형 추가</button>
+
+    <div class="summary-cards" id="summary-cards">
+      <div class="scard"><div class="slbl">총 세대수</div><div class="sval" id="sc-units">—</div></div>
+      <div class="scard"><div class="slbl">관리면적 합계</div><div class="sval" id="sc-sqm">—</div></div>
+      <div class="scard"><div class="slbl">순공사비</div><div class="sval" id="sc-pure">—</div></div>
+      <div class="scard highlight"><div class="slbl">총공사비 (VAT별도)</div><div class="sval" id="sc-total">—</div></div>
+    </div>
+
+    <div class="dl-section">
+      <button class="dl-btn xlsx" id="dl-xlsx" onclick="downloadXlsx()" disabled>
+        📊 엑셀 견적서 다운로드 (.xlsx)
+      </button>
+      <button class="dl-btn pdf" id="dl-pdf" onclick="downloadPdf()" disabled>
+        📄 PDF 견적서 다운로드
+      </button>
+    </div>
+
+  </div>
+
+  <!-- ── 오른쪽 미리보기 ── -->
+  <div class="preview-panel">
+    <div class="preview-header">
+      <div class="preview-title">견적서 미리보기</div>
+      <div class="preview-badge">실시간 업데이트</div>
+    </div>
+    <div class="quote-preview" id="quote-preview">
+      <!-- JS로 렌더링 -->
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ────────────────────────────────────────────────
+// 상수 & 단가 (샘플 파일 기준)
+// ────────────────────────────────────────────────
+const WORKS = [
+  { name: '외벽 도장면 고압세척',         mat: 0,   labor: 123,    exp: 2    },
+  { name: '외벽 단면복구·균열 보수보강',  mat: 129, labor: 456,    exp: 9    },
+  { name: '외벽 바인더 작업',              mat: 8,   labor: 138,    exp: 2    },
+  { name: '수성도장 및 그래픽',            mat: 297, labor: 1761,   exp: 41   },
+  { name: '부대시설 도장작업',             mat: 22,  labor: 172,    exp: 3    },
+];
+const CAULK_UNIT = { mat: 24000, labor: 327486.3, exp: 6549 };
+const RATES = {
+  laborIndirect: 0.126, sanjae: 0.0356, goyo: 0.0101,
+  health: 0.03545, pension: 0.045, care: 0.1295,
+  safety: 0.0293, misc: 0.052, env: 0.003, mgmt: 0.03, profit: 0.1
+};
+
+// ────────────────────────────────────────────────
+// 타입 행 관리
+// ────────────────────────────────────────────────
+let typeRows = [
+  { pyeong: '', sqm: '', units: '' },
+  { pyeong: '', sqm: '', units: '' },
+];
+
+function renderTypeRows() {
+  const container = document.getElementById('type-rows');
+  container.innerHTML = '';
+  typeRows.forEach((r, i) => {
+    const div = document.createElement('div');
+    div.className = 'type-row';
+    div.innerHTML = `
+      <span class="type-num">${i+1}</span>
+      <input type="number" step="0.01" placeholder="0.00" value="${r.pyeong}"
+        oninput="typeRows[${i}].pyeong=parseFloat(this.value)||0;calcAndRender()" />
+      <input type="number" step="0.01" placeholder="0.00" value="${r.sqm}"
+        oninput="typeRows[${i}].sqm=parseFloat(this.value)||0;calcAndRender()" />
+      <input type="number" placeholder="0" value="${r.units}"
+        oninput="typeRows[${i}].units=parseInt(this.value)||0;calcAndRender()" />
+      <button class="del-btn" onclick="removeTypeRow(${i})" title="삭제">×</button>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function addTypeRow() {
+  typeRows.push({ pyeong: '', sqm: '', units: '' });
+  renderTypeRows();
+}
+
+function removeTypeRow(i) {
+  if (typeRows.length <= 1) return;
+  typeRows.splice(i, 1);
+  renderTypeRows();
+  calcAndRender();
+}
+
+// ────────────────────────────────────────────────
+// 계산 엔진
+// ────────────────────────────────────────────────
+function calcCost(totalSqm, caulkLine) {
+  let mat = 0, labor = 0, exp = 0;
+  WORKS.forEach(w => {
+    mat   += w.mat   * totalSqm;
+    labor += w.labor * totalSqm;
+    exp   += w.exp   * totalSqm;
+  });
+  mat   += CAULK_UNIT.mat   * caulkLine;
+  labor += CAULK_UNIT.labor * caulkLine;
+  exp   += CAULK_UNIT.exp   * caulkLine;
+
+  const laborI  = labor * RATES.laborIndirect;
+  const laborT  = labor + laborI;
+  const sanjae  = laborT * RATES.sanjae;
+  const goyo    = laborT * RATES.goyo;
+  const health  = labor  * RATES.health;
+  const pension = labor  * RATES.pension;
+  const care    = health * RATES.care;
+  const safety  = (mat + labor) * RATES.safety;
+  const misc    = (mat + labor) * RATES.misc;
+  const env     = (mat + labor + exp) * RATES.env;
+  const expC    = exp + sanjae + goyo + health + pension + care + safety + misc + env;
+  const pure    = mat + laborT + expC;
+  const mgmt    = pure * RATES.mgmt;
+  const profit  = (laborT + expC + mgmt) * RATES.profit;
+  const supply  = pure + mgmt + profit;
+  const total   = Math.floor(supply / 100000) * 100000;
+  const roundAdj = total - supply;
+
+  return { mat, labor, laborI, laborT, exp, expC, sanjae, goyo, health, pension,
+           care, safety, misc, env, pure, mgmt, profit, supply, total, roundAdj };
+}
+
+function getFormData() {
+  const caulkLine = parseInt(document.getElementById('caulk-line').value) || 0;
+  const totalSqm  = typeRows.reduce((a, r) => a + (r.sqm || 0) * (r.units || 0), 0);
+  const totalUnits = typeRows.reduce((a, r) => a + (r.units || 0), 0);
+  const client    = document.getElementById('client').value;
+  const proj      = document.getElementById('proj').value;
+  const date      = document.getElementById('quote-date').value;
+  const cost      = calcCost(totalSqm, caulkLine);
+  return { caulkLine, totalSqm, totalUnits, client, proj, date, cost };
+}
+
+function fmt(n) { return Math.round(n).toLocaleString('ko-KR'); }
+function fmtDate(d) {
+  if (!d) return new Date().toLocaleDateString('ko-KR');
+  const [y, m, day] = d.split('-');
+  return `${y}년 ${parseInt(m)}월 ${parseInt(day)}일`;
+}
+
+function calcAndRender() {
+  const d = getFormData();
+  const hasData = d.totalSqm > 0;
+
+  // 요약 카드
+  document.getElementById('sc-units').textContent = hasData ? fmt(d.totalUnits) + ' 세대' : '—';
+  document.getElementById('sc-sqm').textContent   = hasData ? fmt(Math.floor(d.totalSqm)) + ' ㎡' : '—';
+  document.getElementById('sc-pure').textContent  = hasData ? fmt(d.cost.pure) + ' 원' : '—';
+  document.getElementById('sc-total').textContent = hasData ? fmt(d.cost.total) + ' 원' : '—';
+
+  // 다운로드 버튼 활성화
+  document.getElementById('dl-xlsx').disabled = !hasData;
+  document.getElementById('dl-pdf').disabled  = !hasData;
+
+  // 미리보기
+  renderPreview(d);
+}
+
+// ────────────────────────────────────────────────
+// 미리보기 렌더링
+// ────────────────────────────────────────────────
+function renderPreview(d) {
+  const el = document.getElementById('quote-preview');
+  const hasData = d.totalSqm > 0;
+
+  const areaRows = typeRows.filter(r => r.sqm > 0 && r.units > 0).map((r, i) =>
+    `<tr>
+      <td>${i+1}</td>
+      <td>${r.pyeong || '-'}평</td>
+      <td class="num">${r.sqm}</td>
+      <td class="num">${fmt(r.units)}</td>
+      <td class="num">${fmt(Math.round(r.sqm * r.units))}</td>
+    </tr>`
+  ).join('');
+
+  const totalRow = hasData ? `
+    <tr class="sub">
+      <td colspan="2" style="font-weight:700">합 계</td>
+      <td></td>
+      <td class="num">${fmt(d.totalUnits)}</td>
+      <td class="num">${fmt(Math.floor(d.totalSqm))} ㎡</td>
+    </tr>` : '';
+
+  const costRows = hasData ? [
+    ['재료비 소계 (A)',      d.cost.mat,    ''],
+    ['노무비 소계 (B)',      d.cost.laborT, '간접노무비 포함'],
+    ['경비 소계 (C)',        d.cost.expC,   '보험료 등'],
+    ['순공사비 (A+B+C)',     d.cost.pure,   ''],
+    ['일반관리비 (D)',       d.cost.mgmt,   '×3%'],
+    ['이 윤 (E)',            d.cost.profit, '×10%'],
+    ['공급가액 (F)',         d.cost.supply, ''],
+    ['단수정리',             d.cost.roundAdj, '만단위 절삭'],
+  ].map(([lbl, val, note]) => `
+    <tr ${lbl.includes('순공사비') || lbl.includes('공급가액') ? 'class="sub"' : ''}>
+      <td style="padding-left:${lbl.startsWith('재') || lbl.startsWith('노') || lbl.startsWith('경') || lbl.startsWith('순') || lbl.startsWith('일') || lbl.startsWith('이') || lbl.startsWith('공') || lbl.startsWith('단') ? '8px' : '20px'}">${lbl}</td>
+      <td class="num">${fmt(val)}</td>
+      <td style="font-size:10px;color:#888">${note}</td>
+    </tr>`).join('') : '';
+
+  el.innerHTML = `
+    <div class="qp-header">
+      <div class="qp-header-accent"></div>
+      <div class="qp-title">P O U R  견 적 서</div>
+      <div class="qp-subtitle">POUR SOLUTION — 균열보수·재도장 전문</div>
+      <div class="qp-company">주식회사 넷폼알앤디 · TEL.1600-6404</div>
+    </div>
+    <div class="qp-body">
+      <div class="qp-info">
+        <div class="qp-info-item">
+          <div class="qp-info-label">발 주 처</div>
+          <div class="qp-info-value">${d.client || '—'}</div>
+        </div>
+        <div class="qp-info-item">
+          <div class="qp-info-label">견 적 일 자</div>
+          <div class="qp-info-value">${fmtDate(d.date)}</div>
+        </div>
+        <div class="qp-info-item" style="grid-column:span 2">
+          <div class="qp-info-label">공 사 명</div>
+          <div class="qp-info-value">${d.proj || '—'}</div>
+        </div>
+      </div>
+
+      <div style="font-size:11px;font-weight:700;color:var(--gray-3);margin-bottom:8px;letter-spacing:.5px">관리면적 현황</div>
+      <table class="qt" style="margin-bottom:16px">
+        <thead><tr>
+          <th>No</th><th>타입</th><th>면적(㎡)</th><th>세대수</th><th>합계(㎡)</th>
+        </tr></thead>
+        <tbody>
+          ${areaRows || '<tr><td colspan="5" style="text-align:center;color:#aaa;padding:16px">평형 정보를 입력해주세요</td></tr>'}
+          ${totalRow}
+        </tbody>
+      </table>
+
+      <div style="font-size:11px;font-weight:700;color:var(--gray-3);margin-bottom:8px;letter-spacing:.5px">원가계산서 요약</div>
+      ${hasData ? `
+      <table class="qt" style="margin-bottom:16px">
+        <thead><tr><th style="text-align:left">항 목</th><th>금 액 (원)</th><th>비 고</th></tr></thead>
+        <tbody>
+          ${costRows}
+        </tbody>
+      </table>
+      <div class="cost-item grand" style="border-radius:10px;padding:14px 18px">
+        <div class="clbl">총 공 사 비 (VAT 별도)</div>
+        <div class="cval">${fmt(d.cost.total)} 원</div>
+      </div>
+      ` : `<div style="text-align:center;color:#aaa;padding:24px;font-size:13px">평형 정보를 입력하면 원가가 자동 계산됩니다</div>`}
+
+      <div style="margin-top:16px;font-size:10px;color:var(--gray-3);border-top:1px solid var(--gray-2);padding-top:12px">
+        ※ 전기 및 급수는 발주처 제공 &nbsp;|&nbsp; 본 견적 유효기간은 견적일 기준 6개월 &nbsp;|&nbsp; 공사범위 외 추가공사 별도 비용 발생
+      </div>
+    </div>
+  `;
+}
+
+// ────────────────────────────────────────────────
+// AI 검색 (Claude API)
+// ────────────────────────────────────────────────
+async function searchApt() {
+  const name = document.getElementById('apt-search').value.trim();
+  if (!name) { showToast('아파트명을 입력해주세요'); return; }
+
+  const btn = document.getElementById('search-btn');
+  const content = document.getElementById('search-btn-content');
+  document.getElementById('ai-result').classList.remove('show');
+  document.getElementById('err-msg').classList.remove('show');
+
+  btn.classList.add('loading');
+  content.innerHTML = '<div class="spinner"></div> 검색 중...';
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+        system: `당신은 한국 아파트 단지 정보를 검색해서 JSON으로 반환하는 도우미입니다.
+반드시 웹 검색을 사용하여 정확한 정보를 찾으세요.
+응답은 반드시 아래 JSON 형식만 출력하세요. 다른 텍스트 없이:
+{
+  "aptName": "아파트 정식명칭",
+  "address": "주소",
+  "totalUnits": 총세대수(숫자),
+  "types": [
+    { "pyeong": 관리평형숫자, "sqm": 관리면적㎡숫자, "units": 세대수숫자 }
+  ],
+  "caulkLine": 승강기대수추정(숫자),
+  "source": "정보출처"
+}
+관리평형은 공급면적(㎡)을 3.3으로 나눈 값(소수점2자리), 관리면적은 공급면적(㎡).
+승강기는 동수 기준으로 추정.`,
+        messages: [{ role: 'user', content: `"${name}" 아파트의 평형별 세대수, 전용/공급면적 정보를 검색해서 JSON으로 반환해주세요.` }]
+      })
+    });
+
+    const data = await res.json();
+    // 텍스트 블록 추출
+    const text = data.content
+      .filter(b => b.type === 'text')
+      .map(b => b.text)
+      .join('');
+
+    // JSON 파싱
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error('데이터를 찾지 못했습니다');
+    const info = JSON.parse(jsonMatch[0]);
+
+    // 폼에 채워넣기
+    document.getElementById('client').value = info.aptName || name;
+    if (info.caulkLine) document.getElementById('caulk-line').value = info.caulkLine;
+
+    if (info.types && info.types.length > 0) {
+      typeRows = info.types.map(t => ({
+        pyeong: t.pyeong || 0,
+        sqm: t.sqm || 0,
+        units: t.units || 0
+      }));
+      // 빈 행이 없으면 하나 추가
+      if (typeRows.length < 2) typeRows.push({ pyeong: '', sqm: '', units: '' });
+      renderTypeRows();
+    }
+
+    calcAndRender();
+
+    // 결과 뱃지
+    const resultEl = document.getElementById('ai-result');
+    resultEl.innerHTML = `✅ <strong>${info.aptName}</strong> — 총 ${fmt(info.totalUnits)}세대, ${info.types.length}개 타입 검색 완료<br><span style="font-size:10px;opacity:.7">출처: ${info.source || '웹 검색'}</span>`;
+    resultEl.classList.add('show');
+    showToast('✅ 아파트 정보를 자동으로 채웠습니다');
+
+  } catch (e) {
+    const errEl = document.getElementById('err-msg');
+    errEl.textContent = '검색 중 오류가 발생했습니다. 아래에 직접 입력해주세요. (' + e.message + ')';
+    errEl.classList.add('show');
+  } finally {
+    btn.classList.remove('loading');
+    content.innerHTML = 'AI로 평형·세대수 자동 검색';
+  }
+}
+
+// Enter키 검색
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('apt-search').addEventListener('keydown', e => {
+    if (e.key === 'Enter') searchApt();
+  });
+
+  // 오늘 날짜 기본값
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('quote-date').value = today;
+
+  // 입력 이벤트 연결
+  ['client','proj','quote-date','caulk-line'].forEach(id => {
+    document.getElementById(id).addEventListener('input', calcAndRender);
+  });
+
+  renderTypeRows();
+  calcAndRender();
+});
+
+// ────────────────────────────────────────────────
+// 엑셀 다운로드 (원본 양식 구조 그대로)
+// ────────────────────────────────────────────────
+function downloadXlsx() {
+  const d = getFormData();
+  if (!d.totalSqm) return;
+  const c = d.cost;
+  const dateStr = d.date
+    ? d.date.replace(/-/g, '').slice(0,8)
+    : new Date().toISOString().slice(0,10).replace(/-/g,'');
+
+  const wb = XLSX.utils.book_new();
+
+  // ── 안내사항 시트 ──
+  const infoData = [
+    ['P O U R   예 상   견 적 서'],
+    [],
+    ['', '', '', '', '', '', '', '', '', '주식회사 넷폼알앤디'],
+    ['▶ 견적일자 :              ', '', '', fmtDate(d.date)],
+    ['▶ 발 주 처  :', '', '', d.client, '', '', '', '', '', '주     소 : 서울특별시 서초구 강남대로 51길 10, 109호'],
+    ['▶ 공 사 명  :', '', '', d.proj, '', '', '', '', '', '전화번호 : TEL.1600-6404(代)'],
+    ['▶ 공사금액 :', '', '', c.total, '', '     (VAT 별도)', '', '', '', 'POUR공법 개발운영사 / 연구개발 전문업체'],
+    [],
+    ['공 사 범 위'],
+    [],
+    [],
+    ['범위 : 외벽 균열보수 및 재도장 & 부대시설 도장 (공용창 코킹 포함)\n사양 : 고압세척-복합 균열보수보강-올바인더-1급도장-그래픽'],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    ['▶ 특이 사항 : '],
+    ['* 특기사항 : 전기 및 급수는 발주처 제공'],
+    [],
+    ['    ※ 본 내역서와 실제 공사 범위와 일치 하는지 반드시 검토하시기 바랍니다.'],
+    [],
+    ['             - 내역서상 기재된 공사범위 외의 추가되는 공사에 대해서는 추가 비용 발생수 있음을 알려드립니다.'],
+    ['             - 상기 견적의 유효기간은 견적일 기준 6개월 입니다. 기간이 지난 경우, 재 요청 부탁드립니다.'],
+  ];
+  const wsInfo = XLSX.utils.aoa_to_sheet(infoData);
+  wsInfo['!cols'] = Array(12).fill({wch:14});
+  XLSX.utils.book_append_sheet(wb, wsInfo, '안내사항');
+
+  // ── 원가계산서 시트 ──
+  const costData = [
+    ['공   사   원   가   계   산   서'],
+    [],
+    ['공 사 명 : ', d.proj, '', '', `일금 ${fmt(c.total)} 원정 (VAT 별도)`],
+    ['비                목', '', '', '금           액', '구        성         비  (%)', '', '', '비           고'],
+    [],
+    ['순   공   사   비', '재료비', '직   접   재   료   비', Math.round(c.mat)],
+    ['', '', '간   접   재   료   비'],
+    ['', '', '소             계(A)', Math.round(c.mat)],
+    ['', '노무비    ', '직   접   노   무   비', Math.round(c.labor)],
+    ['', '', '간   접   노   무   비', Math.round(c.laborI), '직접노무비 X ', '', 0.126, '', '', ''],
+    ['', '', '소             계(B)', Math.round(c.laborT)],
+    ['', '경      비', '일     반    경     비', Math.round(c.exp), '', '', '', '내역서의 경비'],
+    ['', '', '산   재   보   험   료', Math.round(c.sanjae), '노무비 X ', '', 0.0356, '모든 공사 적용'],
+    ['', '', '고   용   보   험   료', Math.round(c.goyo), '노무비 X ', '', 0.0101, '모든 공사 적용'],
+    ['', '', '건   강   보   험   료', Math.round(c.health), '직접노무비 X ', '', 0.03545, '1개월(30일)이상 적용'],
+    ['', '', '연   금   보   험   료', Math.round(c.pension), '직접노무비 X ', '', 0.045, '1개월(30일)이상 적용'],
+    ['', '', '노인장기요양보험료', Math.round(c.care), '건강보험료 X ', '', 0.1295, '1개월(30일)이상 적용'],
+    ['', '', '산업안전보건관리비', Math.round(c.safety), '(재료비+직접노무비) X ', '', 0.0293, '5억이상 1.86%+5,349,000원'],
+    ['', '', '기     타    경     비', Math.round(c.misc), '(재료비+직접노무비) X ', '', 0.052, '6개월 이하 적용'],
+    ['', '', '환   경   보   전   비', Math.round(c.env), '(재+직노+일경) X ', '', 0.003, '모든 공사 적용'],
+    [],
+    ['', '', '소             계(C)', Math.round(c.expC)],
+    ['', '계(A+B+C)', '', Math.round(c.pure)],
+    ['일   반   관   리   비(D)', '', '', Math.round(c.mgmt), '(재료비+노무비+경비) X ', '', 0.03],
+    ['이                  윤(E)', '', '', Math.round(c.profit), '(노무비+경비+일반관리비) X ', '', 0.1],
+    ['공     급    가     액(F)', '', '', Math.round(c.supply)],
+    ['단 수 정 리(만단위이하 절삭)', '', '', Math.round(c.roundAdj)],
+    ['총      공      사      비 ', '', '', c.total, '', '', '', '( VAT 별도 금액 )'],
+  ];
+  const wsCost = XLSX.utils.aoa_to_sheet(costData);
+  // G열 % 서식
+  const pctCells = ['G10','G13','G14','G15','G16','G17','G18','G19','G20','G24','G25'];
+  const pctFmts  = ['0.0%','0.00%','0.00%','0.000%','0.0%','0.00%','0.00%','0.0%','0.0%','0.0%','0.0%'];
+  pctCells.forEach((addr, i) => {
+    if (!wsCost[addr]) wsCost[addr] = { t:'n', v: costData[parseInt(addr.slice(1))-1]?.[6] };
+    if (wsCost[addr]) wsCost[addr].z = pctFmts[i];
+  });
+  wsCost['!cols'] = [{wch:20},{wch:12},{wch:24},{wch:22},{wch:8},{wch:16},{wch:14},{wch:18}];
+  XLSX.utils.book_append_sheet(wb, wsCost, '원가계산서');
+
+  // ── 관리면적산출 시트 ──
+  const areaRows = [
+    ['아파트명', d.client, '', 3.305785],
+    [],
+    ['1. 관리 평형 & 관리면적'],
+    ['순번', '관리평형', '관리면적', '세대수', '관리평수', '관리면적'],
+  ];
+  typeRows.forEach((r, i) => {
+    if (r.sqm > 0 && r.units > 0) {
+      areaRows.push([i+1, r.pyeong||0, r.sqm||0, r.units||0,
+        Math.round((r.pyeong||0)*(r.units||0)*100)/100,
+        Math.round((r.sqm||0)*(r.units||0)*100)/100]);
+    }
+  });
+  const totalUnits = typeRows.reduce((a,r)=>a+(r.units||0),0);
+  const totalPyeong = typeRows.reduce((a,r)=>a+(r.pyeong||0)*(r.units||0),0);
+  areaRows.push(['합계','','',totalUnits, Math.round(totalPyeong*100)/100, Math.floor(d.totalSqm)]);
+  areaRows.push([]);
+  areaRows.push(['2. 코킹 LINE (승강기 대수)']);
+  areaRows.push(['합계', d.caulkLine]);
+  const wsArea = XLSX.utils.aoa_to_sheet(areaRows);
+  wsArea['!cols'] = [{wch:8},{wch:14},{wch:14},{wch:10},{wch:14},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, wsArea, '관리면적산출');
+
+  const fname = `${d.client || 'POUR견적서'}_${dateStr}.xlsx`;
+  XLSX.writeFile(wb, fname);
+  showToast('📊 엑셀 견적서를 다운로드했습니다');
+}
+
+// ────────────────────────────────────────────────
+// PDF 다운로드
+// ────────────────────────────────────────────────
+function downloadPdf() {
+  const d = getFormData();
+  if (!d.totalSqm) return;
+  const c = d.cost;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  const margin = 14;
+  const pageW = 210;
+  let y = 0;
+
+  // ── 헤더 배경 ──
+  doc.setFillColor(26, 46, 74);
+  doc.rect(0, 0, pageW, 36, 'F');
+  // 주황 강조선
+  doc.setFillColor(224, 123, 42);
+  doc.rect(0, 0, pageW, 3, 'F');
+
+  // 제목
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(20);
+  doc.setFont('helvetica', 'bold');
+  doc.text('P O U R  예상 견적서', pageW/2, 16, { align: 'center' });
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(180, 200, 230);
+  doc.text('POUR SOLUTION  |  주식회사 넷폼알앤디  |  TEL.1600-6404', pageW/2, 24, { align: 'center' });
+  doc.text('서울특별시 서초구 강남대로 51길 10, 109호', pageW/2, 30, { align: 'center' });
+  y = 44;
+
+  // ── 기본정보 박스 ──
+  doc.setDrawColor(200, 215, 235);
+  doc.setFillColor(245, 248, 252);
+  doc.roundedRect(margin, y, pageW-margin*2, 24, 2, 2, 'FD');
+  doc.setFontSize(9); doc.setTextColor(100, 120, 150); doc.setFont('helvetica', 'normal');
+  const infoItems = [
+    ['발주처', d.client || '—'],
+    ['공사명', d.proj || '—'],
+    ['견적일자', fmtDate(d.date)],
+    ['코킹 LINE', d.caulkLine + ' Line'],
+  ];
+  infoItems.forEach(([lbl, val], i) => {
+    const col = i < 2 ? margin + 4 : margin + (pageW-margin*2)/2 + 4;
+    const row = i < 2 ? y + 7 + (i * 8) : y + 7 + ((i-2) * 8);
+    doc.setTextColor(130, 145, 165); doc.text(lbl, col, row);
+    doc.setTextColor(30, 40, 60); doc.setFont('helvetica', 'bold');
+    doc.text(val, col + 22, row);
+    doc.setFont('helvetica', 'normal');
+  });
+  y += 30;
+
+  // ── 관리면적 현황 ──
+  doc.setFontSize(9); doc.setTextColor(80, 100, 130); doc.setFont('helvetica', 'bold');
+  doc.text('■  관리면적 현황', margin, y); y += 4;
+
+  const areaBody = typeRows.filter(r=>r.sqm>0&&r.units>0).map((r,i) => [
+    i+1, r.pyeong+'평', r.sqm+' ㎡', fmt(r.units)+' 세대', fmt(Math.round(r.sqm*r.units))+' ㎡'
+  ]);
+  areaBody.push(['합계', '', '', fmt(d.totalUnits)+' 세대', fmt(Math.floor(d.totalSqm))+' ㎡']);
+
+  doc.autoTable({
+    startY: y,
+    head: [['No', '타입', '관리면적', '세대수', '면적합계']],
+    body: areaBody,
+    margin: { left: margin, right: margin },
+    styles: { fontSize: 8.5, cellPadding: 2.5, halign: 'center' },
+    headStyles: { fillColor: [26,46,74], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [245,248,252] },
+    footStyles: { fillColor: [230,238,248], fontStyle: 'bold' },
+    didParseCell: (data) => {
+      if (data.row.index === areaBody.length - 1) {
+        data.cell.styles.fillColor = [220,235,250];
+        data.cell.styles.fontStyle = 'bold';
+      }
+    }
+  });
+  y = doc.lastAutoTable.finalY + 8;
+
+  // ── 원가계산서 ──
+  doc.setFontSize(9); doc.setTextColor(80, 100, 130); doc.setFont('helvetica', 'bold');
+  doc.text('■  원가계산서', margin, y); y += 4;
+
+  const costRows = [
+    ['재료비 소계 (A)',       fmt(Math.round(c.mat)),    '직접재료비'],
+    ['노무비 소계 (B)',       fmt(Math.round(c.laborT)), '직접+간접 노무비 (×12.6%)'],
+    ['경비 소계 (C)',         fmt(Math.round(c.expC)),   '보험료·안전관리비 등'],
+    ['순공사비 (A+B+C)',      fmt(Math.round(c.pure)),   ''],
+    ['일반관리비 (D)',        fmt(Math.round(c.mgmt)),   '순공사비 × 3%'],
+    ['이 윤 (E)',             fmt(Math.round(c.profit)), '(노무+경비+관리) × 10%'],
+    ['공급가액 (F)',          fmt(Math.round(c.supply)), ''],
+    ['단수정리',              fmt(Math.round(c.roundAdj)), '만단위 이하 절삭'],
+  ];
+  doc.autoTable({
+    startY: y,
+    head: [['항 목', '금 액 (원)', '비 고']],
+    body: costRows,
+    margin: { left: margin, right: margin },
+    styles: { fontSize: 8.5, cellPadding: 2.5 },
+    columnStyles: { 0: {halign:'left'}, 1: {halign:'right'}, 2: {halign:'left', textColor:[130,145,165], fontSize:7.5} },
+    headStyles: { fillColor: [26,46,74], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [245,248,252] },
+    didParseCell: (data) => {
+      const lbl = costRows[data.row.index]?.[0] || '';
+      if (lbl.includes('순공사비') || lbl.includes('공급가액')) {
+        data.cell.styles.fillColor = [220,235,250];
+        data.cell.styles.fontStyle = 'bold';
+      }
+    }
+  });
+  y = doc.lastAutoTable.finalY + 6;
+
+  // ── 총공사비 강조 박스 ──
+  doc.setFillColor(26, 46, 74);
+  doc.roundedRect(margin, y, pageW-margin*2, 16, 2, 2, 'F');
+  doc.setFontSize(9); doc.setTextColor(180, 200, 230); doc.setFont('helvetica', 'normal');
+  doc.text('총 공 사 비  (VAT 별도)', margin+6, y+6);
+  doc.setFontSize(14); doc.setTextColor(255,255,255); doc.setFont('helvetica', 'bold');
+  doc.text(fmt(c.total) + ' 원', pageW-margin-4, y+11, { align: 'right' });
+  y += 22;
+
+  // ── 특이사항 ──
+  doc.setFontSize(7.5); doc.setTextColor(130,145,165); doc.setFont('helvetica', 'normal');
+  const notes = [
+    '※ 전기 및 급수는 발주처 제공',
+    '※ 본 내역서와 실제 공사 범위와 일치하는지 반드시 검토하시기 바랍니다.',
+    '※ 공사범위 외 추가공사에 대해서는 추가 비용이 발생할 수 있습니다.',
+    '※ 상기 견적의 유효기간은 견적일 기준 6개월입니다.',
+  ];
+  notes.forEach(n => { doc.text(n, margin, y); y += 4; });
+
+  // ── 직인란 ──
+  y += 4;
+  doc.setDrawColor(200, 215, 235);
+  doc.setFillColor(250, 252, 255);
+  doc.roundedRect(pageW-margin-40, y, 40, 22, 2, 2, 'FD');
+  doc.setFontSize(7); doc.setTextColor(170,185,200);
+  doc.text('직  인  란', pageW-margin-20, y+8, { align: 'center' });
+  doc.text('(날인)', pageW-margin-20, y+14, { align: 'center' });
+
+  const dateStr = d.date ? d.date.replace(/-/g,'').slice(0,8) : new Date().toISOString().slice(0,10).replace(/-/g,'');
+  doc.save(`${d.client || 'POUR견적서'}_${dateStr}.pdf`);
+  showToast('📄 PDF 견적서를 다운로드했습니다');
+}
+
+// ────────────────────────────────────────────────
+// 토스트 메시지
+// ────────────────────────────────────────────────
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+</script>
+</body>
+</html>
